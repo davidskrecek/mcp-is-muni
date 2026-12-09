@@ -20,7 +20,7 @@ Allows LLM assistants (Claude, Cursor, Antigravity, Windsurf) to access enrolled
 > Set up the IS MU MCP server from https://github.com/davidskrecek/mcp-is-muni.git
 >
 > 1. Choose my permission profile:
->    - `read_only` (courses, timetable, grades, materials) — default, safest
+>    - `read_only` (courses, timetable, grades, materials) - default, safest
 >    - `read_and_mail` (above + read/send university email)
 >    - `full` (above + submit homework)
 >
@@ -37,7 +37,7 @@ Allows LLM assistants (Claude, Cursor, Antigravity, Windsurf) to access enrolled
 2. A browser window opens at `is.muni.cz`
 3. You log in with your **UČO** and **password** (and 2FA if enabled)
 4. Session cookies are saved automatically to `~/.config/mcp-is-muni/config.json`
-5. Done — your agent can now access IS MU on your behalf
+5. Done - your agent can now access IS MU on your behalf
 
 ### Permission Profiles
 
@@ -55,9 +55,9 @@ Allows LLM assistants (Claude, Cursor, Antigravity, Windsurf) to access enrolled
 
 | # | Tool | Parameters | Required Scope | Description |
 |---|------|------------|----------------|-------------|
-| 1 | `check_auth_status` | _none_ | — | Verifies active session. Returns student name, UČO, semester. |
-| 2 | `set_session_cookies` | `cookie_string` | — | Configures session cookies from header, JSON, or token. |
-| 3 | `get_permissions` | _none_ | — | Lists active scopes, available profiles, all scopes. |
+| 1 | `check_auth_status` | _none_ | - | Verifies active session. Returns student name, UČO, semester. |
+| 2 | `set_session_cookies` | `cookie_string` | - | Configures session cookies from header, JSON, or token. |
+| 3 | `get_permissions` | _none_ | - | Lists active scopes, available profiles, all scopes. |
 | 4 | `get_enrolled_courses` | `semester` (opt) | `read` | Lists enrolled courses with links to materials/syllabi. |
 | 5 | `get_course_details` | `course_code`, `faculty`, `semester` | `read` | Full syllabus, objectives, instructors, assessment, timetable. |
 | 6 | `list_study_materials` | `course_code`, `folder_path` | `read` | Browses course materials repo (folders & files). |
@@ -138,7 +138,7 @@ Every tool requires specific **permission scopes**. The server enforces these at
 
 - Tools **without** a required scope raise `ISMuniPermissionError` with a clear message
 - `check_auth_status`, `set_session_cookies`, `get_permissions` work with **no scopes**
-- Scopes are checked **per-call** — changing config takes effect immediately
+- Scopes are checked **per-call** - changing config takes effect immediately
 
 ---
 
