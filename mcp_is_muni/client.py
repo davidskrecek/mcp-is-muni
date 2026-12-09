@@ -9,7 +9,7 @@ from __future__ import annotations
 import asyncio
 import logging
 import re
-from typing import Any, cast, Optional
+from typing import Any, cast
 
 import httpx
 from bs4 import BeautifulSoup
