@@ -174,28 +174,20 @@ async def browser_login(client: ISMuniClient) -> bool:
                     if c["name"] in ("__Host-issession", "__Host-iscreds"):
                         cookies[c["name"]] = c["value"]
                 if "__Host-issession" in cookies:
-                    break
+                    await client.save_credentials_async(cookies)
+                    status = await client.check_auth_status()
+                    if status.get("authenticated"):
+                        print(f"[OK] Got session cookies: {list(cookies.keys())}")  # noqa: T201
+                        print("\n=== IS MU Authentication Successful ===")  # noqa: T201
+                        print(f"Student:  {status.get('student_name')}")  # noqa: T201
+                        print(f"UCO:      {status.get('uco')}")  # noqa: T201
+                        print(f"Semester: {status.get('current_semester')}")  # noqa: T201
+                        print(f"URL:      {status.get('url')}")  # noqa: T201
+                        return True
 
-            if "__Host-issession" not in cookies:
-                print("[ERROR] Timeout: __Host-issession cookie not found after 180 seconds.")  # noqa: T201
-                print("[HINT] Make sure you completed the login in the browser window.")  # noqa: T201
-                return False
-
-            print(f"[OK] Got session cookies: {list(cookies.keys())}")  # noqa: T201
-            await client.save_credentials_async(cookies)
-
-            # Verify login
-            status = await client.check_auth_status()
-            if status.get("authenticated"):
-                print("\n=== IS MU Authentication Successful ===")  # noqa: T201
-                print(f"Student:  {status.get('student_name')}")  # noqa: T201
-                print(f"UCO:      {status.get('uco')}")  # noqa: T201
-                print(f"Semester: {status.get('current_semester')}")  # noqa: T201
-                print(f"URL:      {status.get('url')}")  # noqa: T201
-                return True
-            else:
-                print("[ERROR] Cookies saved but authentication verification failed.")  # noqa: T201
-                return False
+            print("[ERROR] Timeout: authentication did not complete within 180 seconds.")  # noqa: T201
+            print("[HINT] Make sure you completed the login in the browser window.")  # noqa: T201
+            return False
 
         finally:
             try:
