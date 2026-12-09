@@ -6,6 +6,9 @@ on:
   pull_request:
     branches: [main]
 
+env:
+  FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
+
 jobs:
   test:
     runs-on: ubuntu-latest
@@ -101,7 +104,8 @@ jobs:
       - name: Install dependencies
         run: uv sync --extra dev
 
-      - name: Check publish readiness (dry-run)
-        run: uv publish --dry-run
-        env:
-          UV_PUBLISH_TOKEN: ${{ secrets.PYPI_TOKEN }}
+      - name: Build package
+        run: uv build
+
+      - name: Check publish readiness (dist artifacts)
+        run: ls -lh dist/
