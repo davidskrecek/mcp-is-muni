@@ -1,6 +1,7 @@
 """
 Model Context Protocol (MCP) Server for Masaryk University Information System (IS MU)
 """
+from __future__ import annotations
 
 from .client import ISMuniClient
 
