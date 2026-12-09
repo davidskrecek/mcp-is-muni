@@ -93,6 +93,7 @@ async def browser_login(client: ISMuniClient) -> bool:
     Returns True on success, False on failure.
     """
     try:
+        from playwright._impl._errors import TargetClosedError
         from playwright.async_api import async_playwright
     except ImportError:
         print("[ERROR] Playwright not installed. Install it with:")  # noqa: T201
@@ -106,38 +107,70 @@ async def browser_login(client: ISMuniClient) -> bool:
     print("[INFO] Waiting for session cookies (up to 180 seconds)...")  # noqa: T201
 
     browser = None
-    channels: list[str | None] = ["chrome", "msedge", "chromium", None]
-    for channel in channels:
-        try:
-            async with async_playwright() as p:
-                launch_kwargs: dict[str, object] = {"headless": False}
-                if channel:
-                    launch_kwargs["channel"] = channel
-                browser = await p.chromium.launch(**launch_kwargs)
-                break
-        except Exception as e:
-            if channel is None:
-                tried = [c for c in channels[:-1] if c is not None]
-                print(f"[ERROR] No supported browser found. Tried: {', '.join(tried)}.")  # noqa: T201
-                print(f"[ERROR] Last error: {e}")  # noqa: T201
-                print("[HINT] Install Chromium with: playwright install chromium")  # noqa: T201
-                return False
-            continue
+    context = None
+    # Try chromium channels first, then firefox as fallback
+    chromium_channels: list[str | None] = ["chrome", "msedge", "chromium", None]
+    browser_types: list[tuple[str, list[str | None]]] = [
+        ("chromium", chromium_channels),
+        ("firefox", [None]),
+    ]
+
+    for browser_type_name, channels in browser_types:
+        for channel in channels:
+            try:
+                async with async_playwright() as p:
+                    launch_kwargs: dict[str, object] = {"headless": False}
+                    if channel:
+                        launch_kwargs["channel"] = channel
+                    browser = await getattr(p, browser_type_name).launch(**launch_kwargs)
+                    break
+            except Exception:
+                if channel is None and browser_type_name == "firefox":
+                    # Last resort failed
+                    tried = [c for c in chromium_channels[:-1] if c is not None]
+                    print(f"[ERROR] No supported browser found. Tried chromium: {', '.join(tried)} and firefox.")  # noqa: T201
+                    print("[HINT] Install Chromium with: playwright install chromium")  # noqa: T201
+                    return False
+                continue
+        if browser is not None:
+            break
 
     if browser is None:
         print("[ERROR] Failed to launch any browser.")  # noqa: T201
         return False
 
     try:
-        context = await browser.new_context()
-        page = await context.new_page()
-        await page.goto("https://is.muni.cz/auth/", wait_until="domcontentloaded")
+        try:
+            context = await browser.new_context()
+        except (TargetClosedError, Exception) as e:
+            print(f"[ERROR] Failed to create browser context: {e}")  # noqa: T201
+            return False
+
+        try:
+            page = await context.new_page()
+        except (TargetClosedError, Exception) as e:
+            print(f"[ERROR] Failed to create browser page: {e}")  # noqa: T201
+            return False
+
+        try:
+            await page.goto("https://is.muni.cz/auth/", wait_until="domcontentloaded")
+        except (TargetClosedError, TimeoutError, Exception) as e:
+            print(f"[ERROR] Failed to navigate to login page: {e}")  # noqa: T201
+            return False
 
         # Wait for session cookies to appear
         cookies = {}
         for _ in range(180):  # 180 seconds timeout
-            await asyncio.sleep(1)
-            ctx_cookies = await context.cookies("https://is.muni.cz")
+            try:
+                await asyncio.sleep(1)
+            except asyncio.CancelledError:
+                print("[INFO] Login cancelled.")  # noqa: T201
+                return False
+            try:
+                ctx_cookies = await context.cookies("https://is.muni.cz")
+            except (TargetClosedError, Exception):
+                print("[ERROR] Browser context closed unexpectedly.")  # noqa: T201
+                return False
             for c in ctx_cookies:
                 if c["name"] in ("__Host-issession", "__Host-iscreds"):
                     cookies[c["name"]] = c["value"]
@@ -166,7 +199,16 @@ async def browser_login(client: ISMuniClient) -> bool:
             return False
 
     finally:
-        await browser.close()
+        try:
+            if context is not None:
+                await context.close()
+        except Exception:
+            pass
+        try:
+            if browser is not None:
+                await browser.close()
+        except Exception:
+            pass
 
 
 async def interactive_setup(client: ISMuniClient) -> None:
