@@ -64,7 +64,6 @@ async def async_main() -> None:
             print("\n=== IS MU Authentication Successful ===")  # noqa: T201
             print(f"Student:  {status.get('student_name')}")  # noqa: T201
             print(f"UCO:      {status.get('uco')}")  # noqa: T201
-            print(f"Semester: {status.get('current_semester')}")  # noqa: T201
             print(f"URL:      {status.get('url')}")  # noqa: T201
         else:
             print("\n=== IS MU Authentication Inactive / Expired ===")  # noqa: T201
@@ -181,7 +180,6 @@ async def browser_login(client: ISMuniClient) -> bool:
                         print("\n=== IS MU Authentication Successful ===")  # noqa: T201
                         print(f"Student:  {status.get('student_name')}")  # noqa: T201
                         print(f"UCO:      {status.get('uco')}")  # noqa: T201
-                        print(f"Semester: {status.get('current_semester')}")  # noqa: T201
                         print(f"URL:      {status.get('url')}")  # noqa: T201
                         return True
 

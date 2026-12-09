@@ -8,8 +8,8 @@ from __future__ import annotations
 
 import asyncio
 import logging
-import time
-from typing import Any, cast
+import re
+from typing import Any, cast, Optional
 
 import httpx
 from bs4 import BeautifulSoup
@@ -55,7 +55,7 @@ class AsyncRateLimiter:
     def __init__(self, rate: float = 8.0, burst: int = 8):
         """
         Initialize rate limiter.
-        
+
         Args:
             rate: Requests per second (sustained rate)
             burst: Maximum burst size
@@ -63,14 +63,14 @@ class AsyncRateLimiter:
         self.rate = rate
         self.burst = burst
         self._tokens = float(burst)
-        self._last_update = time.monotonic()
+        self._last_update = 0.0
         self._lock = asyncio.Lock()
 
     async def acquire(self) -> None:
         """Acquire a token, waiting if necessary."""
         async with self._lock:
-            now = time.monotonic()
-            elapsed = now - self._last_update
+            now = asyncio.get_event_loop().time()
+            elapsed = now - self._last_update if self._last_update else 0
             self._tokens = min(self.burst, self._tokens + elapsed * self.rate)
             self._last_update = now
 
@@ -88,7 +88,7 @@ class AsyncRateLimiter:
 class ISMuniClient:
     """
     Async client for Masaryk University Information System (IS MU).
-    
+
     Uses httpx.AsyncClient with connection pooling, explicit timeouts,
     async exponential backoff, and rate limiting.
     """
@@ -105,7 +105,7 @@ class ISMuniClient:
     ):
         """
         Initialize the IS MU client.
-        
+
         Args:
             cookies: Optional initial cookies dict
             config: Optional ClientConfig (loads from disk/env if not provided)
@@ -117,6 +117,7 @@ class ISMuniClient:
         self._config = config or load_config()
         self._cookies_loaded = False
         self._rate_limiter = AsyncRateLimiter(rate=rate_limit, burst=rate_burst)
+        self._last_update = None
 
         # HTTP client configuration
         limits = httpx.Limits(max_connections=max_connections, max_keepalive_connections=5)
@@ -185,7 +186,11 @@ class ISMuniClient:
                     continue
 
                 # Check for auth redirects
-                if ("muni.islogin.cz" in str(resp.url) or "/login" in str(resp.url)) and resp.status_code in (401, 403):
+                if (
+                    "muni.islogin.cz" in str(resp.url)
+                    or "/login" in str(resp.url)
+                    or resp.status_code in (401, 403)
+                ) and resp.status_code in (401, 403):
                     raise ISMuniAuthError(
                         "Authentication required",
                         status_code=resp.status_code,
@@ -296,19 +301,31 @@ class ISMuniClient:
             student_name = ""
             uco = ""
 
+            # Parse student name and UCO from the identita header
+            # Format: "Name, UCO" e.g. "Jan Novák, 123456"
             user_elem = soup.find(id="identita") or soup.find("div", class_="identita") or soup.find(class_="user-info")
             if user_elem:
                 text = user_elem.get_text(" ", strip=True)
-                uco_match = re.search(r"(\d{5,7})", text)
-                if uco_match:
-                    uco = uco_match.group(1)
-                student_name = text.split(",")[0].strip()
+                # Try to extract name and UCO from "Name, UCO" format
+                if "," in text:
+                    name_part, uco_part = text.split(",", 1)
+                    student_name = name_part.strip()
+                    # Extract UCO: 5-7 digit number, possibly surrounded by whitespace
+                    uco_match = re.search(r"\b(\d{5,7})\b", uco_part.strip())
+                    if uco_match:
+                        uco = uco_match.group(1)
+                else:
+                    # Fallback: extract first 5-7 digit number from entire text
+                    uco_match = re.search(r"\b(\d{5,7})\b", text)
+                    if uco_match:
+                        uco = uco_match.group(1)
 
             if not student_name:
                 h1 = soup.find("h1")
                 if h1:
                     student_name = h1.get_text(strip=True)
 
+            # Current semester selection
             sem_elem = soup.find("select", attrs={"name": "obdobi"}) or soup.find(id="obdobi")
             selected_opt = sem_elem.find("option", selected=True) if sem_elem else None
             current_semester = selected_opt.get_text(strip=True) if selected_opt else "Current"
@@ -436,4 +453,3 @@ class ISMuniClient:
         return asyncio.run(self.mail.send_student_email(to, subject, body, cc, bcc, attachment_path))
 
 
-import re  # noqa: E402 - needed for check_auth_status

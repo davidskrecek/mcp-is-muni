@@ -20,6 +20,7 @@ from .config import (
     SCOPE_MAIL_READ,
     SCOPE_MAIL_SEND,
     SCOPE_READ,
+    ScopesConfig,
     get_effective_scopes,
 )
 from .exceptions import ISMuniPermissionError
@@ -188,7 +189,7 @@ async def get_interactive_syllabus(course_code: str, faculty: str = "", semester
     return json.dumps(syllabus, indent=2, ensure_ascii=False)
 
 
-@mcp.tool()
+@mcp.tool(meta={"ui": {"resourceUri": "ui://mcp-is-muni/homework"}})
 async def get_homework_vaults(course_code: str, semester: str = "podzim2026", faculty: str = "fi") -> str:
     """
     List homework submission vaults (odevzdávárny), assignment instructions, and direct upload URLs for a course.
@@ -234,7 +235,7 @@ async def submit_homework_file(
     return json.dumps(result, indent=2, ensure_ascii=False)
 
 
-@mcp.tool()
+@mcp.tool(meta={"ui": {"resourceUri": "ui://mcp-is-muni/timetable"}})
 async def get_student_timetable() -> str:
     """
     Fetch the student's personal timetable (lectures, seminars, labs, rooms, and times)
@@ -304,7 +305,7 @@ async def get_study_progress_check(study_id: str = "") -> str:
     return json.dumps(audit, indent=2, ensure_ascii=False)
 
 
-@mcp.tool()
+@mcp.tool(meta={"ui": {"resourceUri": "ui://mcp-is-muni/study-progress"}})
 async def get_study_credit_summary(study_id: str = "") -> str:
     """
     Retrieve student's academic credit progress, earned credits per semester, currently enrolled credits,
@@ -350,7 +351,7 @@ async def browse_course_catalogue(query: str, faculty: str = "", limit: int = 25
     return json.dumps(courses, indent=2, ensure_ascii=False)
 
 
-@mcp.tool()
+@mcp.tool(meta={"ui": {"resourceUri": "ui://mcp-is-muni/exams"}})
 async def get_exam_dates(term_id: str = "", study_id: str = "") -> str:
     """
     Retrieve upcoming examination dates, midterm test slots, enrolled reservations, capacities, and deadlines.
@@ -365,7 +366,7 @@ async def get_exam_dates(term_id: str = "", study_id: str = "") -> str:
     return json.dumps(exam_data, indent=2, ensure_ascii=False)
 
 
-@mcp.tool()
+@mcp.tool(meta={"ui": {"resourceUri": "ui://mcp-is-muni/emails"}})
 async def get_student_emails(folder: str = "inbox", limit: int = 25) -> str:
     """
     Retrieve message list from university email (/auth/mail/), including read/unread flags, sender, date, and subject.
@@ -652,6 +653,60 @@ async def cleanup() -> None:
         _client = None
 
 
+@mcp.tool(meta={"ui": {"resourceUri": "ui://mcp-is-muni/setup"}})
+async def configure_permissions(profile_or_scopes: str) -> str:
+    """
+    Configure permission scopes using a profile name or comma-separated scope list.
+
+    Available profiles:
+    - read_only: basic read access to courses and materials
+    - read_and_mail: read access plus email reading and sending
+    - full: all permissions including homework submission
+
+    Or specify custom scopes: "read, mail_read, mail_send, homework_submit"
+
+    This tool allows non-technical users to enable the necessary permissions
+    without needing to know the scope names.
+    """
+    client = get_client()
+
+    if profile_or_scopes in PROFILES:
+        scopes = ScopesConfig.from_profile(profile_or_scopes)
+    else:
+        # Parse as custom scope list (comma or space separated)
+        scope_list = [s.strip().lower() for s in profile_or_scopes.replace(",", " ").split() if s.strip()]
+        scopes = ScopesConfig(enabled=scope_list)
+
+    client.set_scopes(scopes)
+    effective = get_effective_scopes()
+    return json.dumps({
+        "status": "Permissions configured",
+        "enabled": scopes.enabled,
+        "effective_scopes": effective.enabled,
+    }, indent=2, ensure_ascii=False)
+
+
+@mcp.tool(meta={"ui": {"resourceUri": "ui://mcp-is-muni/setup"}})
+async def login_with_browser() -> str:
+    """
+    Provide browser login instructions for IS MU authentication.
+
+    This tool guides the user through the browser-based login process
+    to obtain session cookies. It can be used by non-technical users
+    with the assistance of their AI agent.
+
+    Returns setup instructions that the user (or their AI agent) can follow
+    to complete authentication.
+    """
+    instructions = "=== IS MU Browser Login Setup ===\n\n"
+    instructions += "1. A browser window will open to https://is.muni.cz/auth/student/\n"
+    instructions += "2. Log in with your UČO and password\n"
+    instructions += "3. Once logged in, the AI agent will automatically save your session cookies\n"
+    instructions += "4. Run `mcp-is-muni-auth --status` to verify authentication\n\n"
+    instructions += "Alternatively, use the AI agent's automated login:\n"
+    instructions += "  - The agent can call `mcp-is-muni-auth --login` to launch the browser\n"
+    instructions += "  - Or use the MCP tool `configure_permissions` followed by `login_with_browser`"
+    return instructions
 def main() -> None:
     # Register cleanup handler
     def signal_handler(sig: int, frame: object) -> None:
